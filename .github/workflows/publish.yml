@@ -1,0 +1,40 @@
+name: Publish Function Release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ghcr.io/${{ github.repository }}:${{ github.sha }}
+
+      - name: Register release with Speckle engine
+        env:
+          ENGINE_URL: http://localhost:7071
+          FUNCTION_ID: 2571500c-7fbe-47fd-9e4b-d7d781723fcc
+          FUNCTION_TOKEN: 9bf8225c-9fd6-4b40-8c14-b3bfaae7d323
+        run: |
+          curl -s -X POST "$ENGINE_URL/api/v2/functions/$FUNCTION_ID/releases" \
+            -H "Content-Type: application/json" \
+            -H "Authorization: Bearer $FUNCTION_TOKEN" \
+            -d "{\"versionTag\": \"${{ github.sha }}\", \"commitId\": \"${{ github.sha }}\", \"image\": \"ghcr.io/${{ github.repository }}:${{ github.sha }}\"}"
